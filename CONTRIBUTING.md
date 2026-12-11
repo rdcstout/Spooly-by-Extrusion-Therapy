@@ -11,7 +11,7 @@ Thanks for helping improve Spooly. Contributions that make printer monitoring mo
 
 ## Development
 
-Use Node.js 20 or newer and pnpm.
+Use Node.js 24.15 or newer in the 24.x series and pnpm 11 to match CI and the native build tools.
 
 ```sh
 corepack enable
