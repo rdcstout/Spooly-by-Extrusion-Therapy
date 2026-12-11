@@ -26,3 +26,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      - run: pnpm audit --prod --audit-level high
+      - name: Build native helper (macOS and Linux)
+        if: runner.os != 'Windows'
+        run: pnpm run build:fallback
+      - name: Build native helper (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: scripts\build-fallback-windows.cmd
+      - name: Package macOS application (local verification only)
+        if: runner.os == 'macOS'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --mac dir --arm64 --publish never -c.mac.identity=null -c.mac.sign=null
+      - name: Package Windows installer (local verification only)
+        if: runner.os == 'Windows'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --win nsis --x64 --publish never
+      - name: Package Linux application (local verification only)
+        if: runner.os == 'Linux'
+        run: pnpm exec electron-builder --linux dir --x64 --config linux-release-builder.cjs --publish never

@@ -2,6 +2,8 @@ allowBuilds:
   electron: true
   electron-winstaller: false
 overrides:
+  "@electron/asar": "4.3.4"
+  "app-builder-lib>electron-builder-squirrel-windows": "-"
   fast-uri: "^3.1.9"
   ip-address: ">=10.3.1"
   "app-builder-lib>tar": "8.1.7"
