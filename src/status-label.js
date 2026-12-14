@@ -27,8 +27,11 @@
   }
 
   function printerStatusLabel(printer = {}) {
-    if (printer.attention?.type === 'stopped') return 'PRINT STOPPED';
-    const status = STATUS_LABELS[printer.status] || String(printer.status || '').toUpperCase();
+    const laser = printer.machine === 'R1';
+    if (laser && printer.status === 'error' && printer.coolingFault) return printer.coolingFault;
+    if (printer.attention?.type === 'stopped') return laser ? 'JOB STOPPED' : 'PRINT STOPPED';
+    const status = laser && printer.status === 'printing' ? (printer.phase || 'RUNNING')
+      : STATUS_LABELS[printer.status] || String(printer.status || '').toUpperCase();
     const active = ['printing', 'paused'].includes(printer.status);
     const details = active && hasNumericValue(printer.progress)
       ? [`${Math.round(Number(printer.progress))}%`]

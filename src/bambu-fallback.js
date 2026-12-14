@@ -41,6 +41,21 @@ function filterReport(value) {
   if (!print || typeof print !== 'object' || Array.isArray(print)) return null;
   const keys = ['gcode_state', 'mc_percent', 'mc_remaining_time', 'nozzle_temper', 'bed_temper', 'nozzle_target_temper', 'bed_target_temper', 'print_error', 'subtask_name', 'gcode_file', 'error_msg', 'cooling_fan_speed', 'big_fan1_speed', 'big_fan2_speed', 'device'];
   const filtered = Object.fromEntries(keys.filter(key => Object.hasOwn(print, key)).map(key => [key, print[key]]));
+  if (Array.isArray(print.hms)) {
+    filtered.hms = print.hms.map(entry => ({ attr: entry?.attr, code: entry?.code }));
+  }
+  if (print.task_info === null) filtered.task_info = null;
+  if (print.task_2d_measurement === null) filtered.task_2d_measurement = null;
+  if (print.task_info && typeof print.task_info === 'object') {
+    const task = {};
+    for (const key of ['task_type', 'task_state']) {
+      if (Number.isInteger(print.task_info[key])) task[key] = print.task_info[key];
+    }
+    if (Object.keys(task).length) filtered.task_info = task;
+  }
+  if (Number.isInteger(print.task_2d_measurement?.stg_cur)) {
+    filtered.task_2d_measurement = { stg_cur: print.task_2d_measurement.stg_cur };
+  }
   return Object.keys(filtered).length ? { print: filtered } : null;
 }
 

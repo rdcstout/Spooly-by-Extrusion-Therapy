@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.27
+
+- Added Bambu Lab R1 monitoring with job progress, time remaining, water temperature, fan and coolant flow indicators, and cooling alerts.
+- Added the active tool number and filament color for H3C and P3C printers when reported.
+
 ## 0.1.26
 
 - Fixed Bambu Cloud printer discovery and restored live status updates when the networking library requires initialization before connecting.
