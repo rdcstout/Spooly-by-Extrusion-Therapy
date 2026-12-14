@@ -149,8 +149,8 @@ function addPrinter(data = {}, { prepend = false, focus = false } = {}) {
     card.classList.toggle('is-fallback', isFallback);
     hint.hidden = type.value !== 'bambu' && !isFallback;
     hint.textContent = isFallback
-      ? 'Bambu Cloud attempts to connect through the cloud. Experimental.'
-      : 'Bambu Local connects over your local network. Your printer can stay in its normal cloud-connected mode.';
+      ? 'Choose Find printers to select your Bambu printer or R1 laser.'
+      : 'Connect a Bambu printer or R1 laser on your local network. LAN-only mode is optional.';
     card.querySelector('[data-field="host"]').closest('label').hidden = isFallback;
     card.querySelector('[data-field="accessCode"]').closest('label').hidden = isFallback;
     card.querySelector('[data-field="serial"]').closest('label').hidden = isFallback;
@@ -209,12 +209,17 @@ function addPrinter(data = {}, { prepend = false, focus = false } = {}) {
       const selectPrinter = (printer) => {
         const duplicate = existingCard({ ...printer, type: 'bambu' }, card);
         if (duplicate) { revealDuplicate(duplicate, results, printer.name); return false; }
+        const oldSerial = card.querySelector('[data-field="serial"]').value.trim();
+        if (oldSerial && oldSerial !== printer.serial) {
+          card.querySelector('[data-field="accessCode"]').value = '';
+          card.querySelector('[data-field="host"]').value = '';
+        }
         if (printer.host) card.querySelector('[data-field="host"]').value = printer.host;
         card.querySelector('[data-field="serial"]').value = printer.serial;
         const name = card.querySelector('[data-field="name"]');
         if (!name.value) name.value = printer.name;
         results.replaceChildren();
-        button.textContent = 'Printer selected';
+        button.textContent = printer.machine === 'R1' ? 'R1 laser selected' : 'Printer selected';
         return true;
       };
       if (printers.length === 1) selectPrinter(printers[0]);
@@ -222,7 +227,7 @@ function addPrinter(data = {}, { prepend = false, focus = false } = {}) {
         const choice = document.createElement('button');
         choice.type = 'button';
         const duplicate = existingCard({ ...printer, type: 'bambu' }, card);
-        choice.textContent = `${printer.name}${printer.host ? ` · ${printer.host}` : ''}${duplicate ? ' · already added' : ''}`;
+        choice.textContent = `${printer.name}${printer.machine === 'R1' ? ' · R1 laser' : ''}${printer.host ? ` · ${printer.host}` : ''}${duplicate ? ' · already added' : ''}`;
         choice.disabled = Boolean(duplicate);
         choice.addEventListener('click', () => selectPrinter(printer));
         results.append(choice);

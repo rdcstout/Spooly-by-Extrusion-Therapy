@@ -25,6 +25,13 @@ function fanStatuses(fans = []) {
   return fans.map((fan) => `${fan.label || 'FAN'} ${fan.on ? 'ON' : 'OFF'}`);
 }
 
+function toolReading(tool) {
+  if (!Number.isInteger(tool?.number)) return '';
+  const dot = /^#[0-9A-F]{6}$/.test(tool.color)
+    ? `<i class="swatch" role="img" aria-label="Filament ${tool.color}" style="background-color:${tool.color}"></i>` : '';
+  return `<span class="tool">TOOL ${tool.number}${dot}</span>`;
+}
+
 function progressBar(printer) {
   const problem = ['error', 'filament_out'].includes(printer.status);
   if (!problem && !['printing', 'paused', 'complete'].includes(printer.status)) return '';
@@ -52,6 +59,8 @@ window.spooly.onBubbleUpdate(({ snapshot, side, layout }) => {
     const bed = temperature(printer.bedTemp, showTargets ? printer.bedTarget : null);
     const fans = fanStatuses(printer.fans);
     const telemetryItems = [
+      Number.isFinite(printer.waterTemp) && `<span class="water">WATER ${printer.waterTemp.toFixed(1)}°C</span>`,
+      showTargets && toolReading(printer.tool),
       nozzle && `<span class="nozzle">NOZZLE ${escapeHtml(nozzle)}</span>`,
       bed && `<span class="bed">BED ${escapeHtml(bed)}</span>`,
       ...fans.map((fan) => `<span class="fans">${escapeHtml(fan)}</span>`),
@@ -64,7 +73,7 @@ window.spooly.onBubbleUpdate(({ snapshot, side, layout }) => {
       ? '<button class="network-help" type="button" title="Can’t connect? Open network help" aria-label="Offline — open network connection help">OFFLINE ⓘ</button>'
       : escapeHtml(printerStatusLabel(printer));
     return `<div class="row"><strong>${escapeHtml(printer.name)}</strong><span class="status ${escapeHtml(statusKind)}">${statusText}</span>
-      ${(printer.message || printer.attention?.message) ? `<span class="message">${escapeHtml(printer.message || printer.attention.message)}</span>` : ''}${progressBar(printer)}${telemetry}</div>`;
+      ${!printer.coolingFault && (printer.message || printer.attention?.message) ? `<span class="message">${escapeHtml(printer.message || printer.attention.message)}</span>` : ''}${progressBar(printer)}${telemetry}</div>`;
   }).join('');
 });
 

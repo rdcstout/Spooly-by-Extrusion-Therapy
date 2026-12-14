@@ -11,7 +11,7 @@ const { BambuFallbackAdapter } = require('./adapters/bambu-fallback');
 const { availability: fallbackAvailability, listPrinters: fallbackPrinters, hasActiveHelpers, shutdown: shutdownFallback } = require('./bambu-fallback');
 const { scanBambuPrinters } = require('./discovery/bambu');
 const { scanMoonrakerPrinters } = require('./discovery/moonraker');
-const { dedupePrinters, samePrinterConfiguration } = require('./printers');
+const { dedupePrinters, samePrinterConfiguration, isR1 } = require('./printers');
 const {
   clampBoundsToWorkArea,
   fixedSizeDragBounds,
@@ -263,6 +263,8 @@ function positionBubble(current = snapshot()) {
       return `${label} ${currentText}${targetText}`;
     };
     return [
+      printer.tool && `TOOL ${printer.tool.number} ●`,
+      Number.isFinite(printer.waterTemp) && 'WATER 00.0°C',
       temperature('NOZZLE', printer.nozzleTemp, printer.nozzleTarget),
       temperature('BED', printer.bedTemp, printer.bedTarget),
       ...(printer.fans || []).map((fan) => `${fan.label || 'FAN'} ${fan.on ? 'ON' : 'OFF'}`),
@@ -644,9 +646,10 @@ app.on('before-quit', event => {
 });
 
 ipcMain.handle('snapshot:get', () => snapshot());
-ipcMain.handle('bambu:scan', () => scanBambuPrinters());
+const identifyDevices = devices => devices.map(device => isR1(device) ? { ...device, machine: 'R1' } : device);
+ipcMain.handle('bambu:scan', async () => identifyDevices(await scanBambuPrinters()));
 ipcMain.handle('bambu:fallback-available', () => fallbackAvailability());
-ipcMain.handle('bambu:fallback-printers', () => fallbackPrinters());
+ipcMain.handle('bambu:fallback-printers', async () => identifyDevices(await fallbackPrinters()));
 ipcMain.handle('moonraker:scan', () => scanMoonrakerPrinters());
 ipcMain.handle('settings:get', settingsPayload);
 let networkCheck = null;
@@ -724,7 +727,8 @@ ipcMain.handle('settings:save', async (_event, settings) => {
   const previousPrinters = store.get('printers');
   printers.forEach(printer => {
     const previous = previousPrinters.find(entry => entry.id === printer.id);
-    if (previous && (previous.connection || 'direct') !== (printer.connection || 'direct')) setupPrinterIds.add(printer.id);
+    if (previous && ((previous.connection || 'direct') !== (printer.connection || 'direct')
+      || (printer.type === 'bambu' && previous.serial !== printer.serial))) setupPrinterIds.add(printer.id);
   });
   store.set('printers', preparePrintersForStorage(printers));
   store.set('scale', settings.scale);

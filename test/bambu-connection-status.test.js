@@ -72,6 +72,22 @@ test('classifies explicit authentication, TLS, network, and unknown MQTT failure
   assert.equal(classifyConnectionError({ message: 'unexpected failure' }).code, 'BAMBU-CONNECTION-01');
 });
 
+test('a reconnect waits for job state without losing a pending finish or repeating setup', () => {
+  const { client, device, states, connected, statuses } = connectedHarness();
+  const report = print => client.emit('message', 'topic', Buffer.from(JSON.stringify({ print })));
+  client.emit('connect');
+  report({ gcode_state: 'RUNNING' });
+  client.emit('close');
+  client.emit('connect');
+  report({ mc_percent: 100 });
+  assert.equal(states.at(-1).status, 'offline');
+  report({ gcode_state: 'FINISH' });
+  assert.equal(states.at(-1).status, 'complete');
+  assert.equal(connected.length, 1);
+  assert.equal(statuses.at(-1).phase, 'connected');
+  device.disconnect();
+});
+
 test('reports authentication rejection without exposing credentials', () => {
   const { client, statuses } = connectedHarness();
   client.emit('error', Object.assign(new Error('Connection refused: Not authorized'), { code: 5 }));

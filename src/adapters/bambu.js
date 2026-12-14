@@ -1,5 +1,36 @@
 const mqtt = require('mqtt');
+const { activeTool } = require('../active-tool');
+const { isR1 } = require('../printers');
 const { classifyConnectionError, status } = require('../bambu-connection-status');
+
+const coolingCodes = new Map([
+  ['0300AE0000010001', 'TEMP SENSOR ERROR'],
+  ['0300AE0000010002', 'TEMP SENSOR ERROR'],
+  ['0300AE0000010003', 'COOLANT TOO HOT'],
+  ['0300AE0000010004', 'LOW COOLANT'],
+  ['0300AE0000010005', 'LOW COOLANT FLOW'],
+  ['05FC00000003000B', 'COOLANT TEMP ERROR'],
+  ['05FC000000030011', 'LOW COOLANT FLOW'],
+  ['05FC000000030012', 'LOW COOLANT'],
+  ['0300806D', 'COOLING ERROR'],
+  ['050040C6', 'LOW COOLANT'],
+]);
+
+function coolingFault(print) {
+  const hex = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff
+    ? n.toString(16).padStart(8, '0').toUpperCase() : '';
+  if (Array.isArray(print.hms)) {
+    for (const entry of print.hms) {
+      const attr = hex(entry?.attr);
+      const code = hex(entry?.code);
+      const label = attr && code && coolingCodes.get(attr + code);
+      if (label) return label;
+    }
+  }
+  const raw = print.print_error;
+  return coolingCodes.get(typeof raw === 'string' ? raw.toUpperCase().replace(/^0X/, '') : '')
+    || coolingCodes.get(hex(Number(raw))) || null;
+}
 
 class BambuAdapter {
   constructor(config, options = {}) {
@@ -21,6 +52,7 @@ class BambuAdapter {
   }
 
   connectionStatus(callback, value) {
+    if (this.hasConnected && value.phase !== 'connected') return;
     if (value.code && value.code === this.lastConnectionCode) return;
     this.lastConnectionCode = value.code || null;
     callback({
@@ -72,18 +104,23 @@ class BambuAdapter {
     });
     this.client.on('message', (_topic, payload) => {
       try {
-        this.processReport(JSON.parse(payload.toString()), onUpdate);
+        const report = JSON.parse(payload.toString());
+        if (!this.hasReceivedTelemetry && this.hasConnected &&
+            typeof (report.print || report).gcode_state !== 'string') return;
+        this.processReport(report, onUpdate);
       } catch (_) {
         this.connectionStatus(onConnectionStatus, status('malformedTelemetry'));
         return;
       }
       if (!this.hasReceivedTelemetry) {
         this.hasReceivedTelemetry = true;
-        this.hasConnected = true;
         clearTimeout(this.telemetryTimer);
         this.telemetryTimer = null;
-        this.connectionStatus(onConnectionStatus, status('connected'));
-        onConnected(this.config);
+        if (!this.hasConnected) {
+          this.hasConnected = true;
+          this.connectionStatus(onConnectionStatus, status('connected'));
+          onConnected(this.config);
+        }
       }
     });
     this.client.on('error', (error) => {
@@ -92,6 +129,16 @@ class BambuAdapter {
       }
     });
     this.client.on('close', () => {
+      if (!this.isDisconnecting && this.hasReceivedTelemetry) {
+        clearTimeout(this.completionTimer);
+        this.completionTimer = null;
+        this.latestPrint = {};
+        this.hasReceivedTelemetry = false;
+        this.hasAuthenticated = false;
+        this.latest = { id: this.config.id, name: this.config.name, type: 'bambu', status: 'offline', message: '' };
+        onUpdate(this.latest);
+        return;
+      }
       if (!this.isDisconnecting && !this.hasReceivedTelemetry && !this.lastConnectionCode) {
         this.connectionStatus(onConnectionStatus, status(this.hasAuthenticated ? 'disconnected' : 'network'));
       }
@@ -101,11 +148,19 @@ class BambuAdapter {
   processReport(report, onUpdate = () => {}) {
     const incoming = report.print || report;
     const previousStage = String(this.latestPrint.gcode_state || 'IDLE').toUpperCase();
-    const previousDevice = this.latestPrint.device || {};
+    const changedJob = ['subtask_name', 'gcode_file'].some(key =>
+      incoming[key] && this.latestPrint[key] && incoming[key] !== this.latestPrint[key]);
+    const previousDevice = incoming.device === null || changedJob ? {} : this.latestPrint.device || {};
     const incomingDevice = incoming.device;
     const device = incomingDevice ? {
       ...previousDevice,
       ...incomingDevice,
+      ...(incomingDevice.nozzle ? {
+        nozzle: { ...previousDevice.nozzle, ...incomingDevice.nozzle },
+      } : {}),
+      ...(incomingDevice.water_cool ? {
+        water_cool: { ...previousDevice.water_cool, ...incomingDevice.water_cool },
+      } : {}),
       ...(incomingDevice.extruder ? {
         extruder: { ...previousDevice.extruder, ...incomingDevice.extruder },
       } : {}),
@@ -113,9 +168,19 @@ class BambuAdapter {
     this.latestPrint = {
       ...this.latestPrint,
       ...incoming,
+      ...(incoming.task_info ? { task_info: { ...this.latestPrint.task_info, ...incoming.task_info } } : {}),
       ...(incomingDevice || this.latestPrint.device ? { device } : {}),
     };
     const stage = String(this.latestPrint.gcode_state || 'IDLE').toUpperCase();
+    if (isR1(this.config) && (stage === 'PREPARE' || (stage === 'RUNNING' &&
+        !['RUNNING', 'PAUSE'].includes(previousStage)))) {
+      this.latestPrint.mc_percent = incoming.mc_percent ?? null;
+      this.latestPrint.mc_remaining_time = incoming.mc_remaining_time ?? null;
+    }
+    // A new job needs a fresh rack report. Never carry a parked job's tool forward.
+    if (!['RUNNING', 'PAUSE'].includes(stage) && this.latestPrint.device?.nozzle) {
+      this.latestPrint.device = { ...this.latestPrint.device, nozzle: null };
+    }
 
     if (stage === 'RUNNING' || stage === 'PAUSE') {
       this.hasObservedActiveJob = true;
@@ -187,17 +252,46 @@ class BambuAdapter {
       const speed = numeric(print[key]);
       return speed === null ? null : { key, label, on: speed > 0 };
     };
+    const laser = isR1(this.config) || (print.device?.type === 2 && !!print.device?.water_cool && !!print.device?.focus_lens);
     const suppliedMessage = print.error_msg || print.message || print.msg || '';
-    return {
+    const common = {
       id: this.config.id,
       name: this.config.name,
       type: 'bambu',
       status,
-      message: hasPrintError ? String(suppliedMessage || `Printer error ${rawError}`) : '',
-      attention: stoppedEvent && !hasPrintError ? { type: 'stopped', message: 'Print stopped' } : null,
+      message: hasPrintError ? String(suppliedMessage || `${laser ? 'Laser' : 'Printer'} error ${rawError}`) : '',
+      attention: stoppedEvent && !hasPrintError ? { type: 'stopped', message: laser ? 'Job stopped' : 'Print stopped' } : null,
       filename: print.subtask_name || print.gcode_file || '',
       progress: numeric(print.mc_percent),
       remainingMinutes: numeric(print.mc_remaining_time),
+    };
+    if (laser) {
+      const fault = coolingFault(print);
+      if (fault) {
+        common.status = 'error';
+        common.coolingFault = fault;
+        common.message = fault;
+        common.attention = null;
+      }
+      const water = print.device?.water_cool?.water_tmpr;
+      const measuring = stage === 'IDLE' && print.task_info?.task_type === 4
+        && print.task_info.task_state === 2 && print.task_2d_measurement?.stg_cur === 90;
+      const phase = stage === 'PREPARE' ? 'PREPARING' : measuring ? 'MEASURING' : null;
+      if (common.status === 'idle' && phase) {
+        common.status = 'printing';
+        common.progress = null;
+        common.remainingMinutes = null;
+      }
+      const indicators = [
+        ['fan', 'FAN', print.device?.fan],
+        ['flow_rate', 'FLOW', print.device?.water_cool?.flow_rate],
+      ].filter(([, , value]) => Number.isFinite(value) && value >= 0)
+        .map(([key, label, value]) => ({ key, label, on: value > 0 }));
+      return { ...common, machine: 'R1', phase, waterTemp: Number.isFinite(water) ? water : null, fans: indicators };
+    }
+    return {
+      ...common,
+      tool: status === 'printing' || status === 'paused' ? activeTool(print) : null,
       nozzleTemp: activeNozzle?.current ?? numeric(print.nozzle_temper),
       nozzleTarget: activeNozzle?.target ?? numeric(print.nozzle_target_temper),
       bedTemp: packedBed?.current ?? numeric(print.bed_temper),

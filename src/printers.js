@@ -34,4 +34,10 @@ function samePrinterConfiguration(left = {}, right = {}) {
   return true;
 }
 
-module.exports = { canonicalPrinterKey, dedupePrinters, normalizeHost, samePrinterConfiguration };
+// Both observed R1 controllers use this serial family, including Cloud results
+// where the discovery model is unavailable. User-assigned names are arbitrary.
+function isR1(printer) {
+  return printer.model === 'N8' || /^35F[A-Z0-9]{15}$/i.test(String(printer.serial || '').trim());
+}
+
+module.exports = { canonicalPrinterKey, dedupePrinters, normalizeHost, samePrinterConfiguration, isR1 };

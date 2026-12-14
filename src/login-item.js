@@ -10,6 +10,7 @@ function shouldManageLoginItem({ isPackaged, platform, executablePath }) {
 }
 
 function syncLaunchAtLogin(electronApp, enabled, platform = process.platform) {
+  if (process.env.SPOOLY_USER_DATA) return false;
   const executablePath = electronApp.getPath('exe');
   if (!shouldManageLoginItem({
     isPackaged: electronApp.isPackaged,

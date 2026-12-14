@@ -2,7 +2,7 @@
 
 # Spooly by Extrusion Therapy
 
-### A free desktop companion for your 3D printers
+### A free desktop companion for your 3D printers and Bambu Lab R1 laser
 
 [![Spooly watching multiple 3D printers](docs/assets/spooly-hero.jpg)](https://extrusiontherapy.com)
 
@@ -26,17 +26,17 @@
 
 Free downloads. [Release notes](../../releases/latest) · [macOS installation](docs/MAC_BETA_INSTALL.md) · [Windows installation](docs/WINDOWS_INSTALL.md) · [Linux installation](docs/LINUX_INSTALL.md).
 
-## See your printers without keeping every slicer open
+## See your machines at a glance
 
-Spooly is a small, always-on-top desktop pet that watches your 3D printers. Click Spooly for a resizable fleet view with each printer's state, progress, time remaining, temperatures, and reported fans.
-
-### At a glance
+Click Spooly to see job progress and time remaining across your machines. Drag the corner to resize the popup. Spooly reacts when a job finishes or a machine needs attention.
 
 - Idle, printing, paused, filament-out, error, complete, and offline states
 - A priority system that makes attention states and completed jobs outrank ordinary printing
 - Print percentage, printer-reported time remaining, and a status-colored progress bar when available
 - Actual and target nozzle/bed temperatures while printing or paused; actual temperatures otherwise
 - Part, auxiliary, and chamber fan states when the printer reports them
+- H3C and P3C: active tool number and filament color when reported
+- R1: job status, water temperature, fan and coolant flow indicators, and cooling alerts
 - Animated mascot reactions and automatic attention bubbles
 - Bambu Local and experimental Bambu Cloud connection options, plus Klipper / Moonraker support
 - Multiple-printer monitoring, duplicate detection, configuration backup/restore, adjustable mascot and popup size, and launch at login on macOS/Windows
@@ -59,7 +59,7 @@ For help connecting your printer, open a [printer compatibility report](../../is
 
 ## How it works
 
-Add your printers in Setup, then click Spooly to see their status. Drag the popup's resize corner to adjust its size. Spooly reacts when a printer needs attention or finishes a print. Choose **Bambu Local** for your local network or try experimental **Bambu Cloud** for a cloud connection. See the [setup guide](docs/BAMBU_SETUP.md).
+Open **Setup** and add your printer or R1. Choose **Bambu Local**, **Bambu Cloud**, or **Klipper / Moonraker**, select your machine, then click **Save & connect**.
 
 ## Support future tools
 
